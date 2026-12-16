@@ -19,6 +19,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.util.LruCache;
 import android.util.TypedValue;
@@ -54,6 +55,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -1357,7 +1361,11 @@ public final class BridgeUiPrefs {
         void onRequestPickCover(String uuid);
     }
 
-    // ---- Host Privacy Screen Companion Client (Port 47995) ----
+    // ---- Host Privacy Screen Companion Client (Optional Port 47995) ----
+
+    private static final long PRIVACY_PROBE_COOLDOWN_MS = 15000L;
+    private static final ConcurrentHashMap<String, Long> sPrivacyProbeTimestamps = new ConcurrentHashMap<>();
+    private static final ExecutorService PRIVACY_PROBE_EXECUTOR = Executors.newFixedThreadPool(2);
 
     public static final class PrivacyApiResult {
         public final boolean ok;
@@ -1371,6 +1379,60 @@ public final class BridgeUiPrefs {
             this.vddAvailable = vddAvailable;
             this.error = error;
         }
+    }
+
+    public static boolean isPrivacySupported(Context context, String uuid) {
+        if (context == null || uuid == null || uuid.isEmpty()) {
+            return false;
+        }
+        return context.getSharedPreferences(PREF_PRIVACY, Context.MODE_PRIVATE)
+                .getBoolean("supported_" + safeFileKey(uuid), false);
+    }
+
+    public static void setPrivacySupported(Context context, String uuid, boolean supported) {
+        if (context == null || uuid == null || uuid.isEmpty()) {
+            return;
+        }
+        context.getSharedPreferences(PREF_PRIVACY, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("supported_" + safeFileKey(uuid), supported)
+                .apply();
+    }
+
+    public static void probePrivacySupportAsync(
+            final Context context,
+            final ComputerDetails details,
+            final Runnable onDetectedChanged) {
+        if (context == null || details == null || details.uuid == null || details.uuid.isEmpty()
+                || details.state != ComputerDetails.State.ONLINE
+                || details.activeAddress == null || details.activeAddress.address == null) {
+            return;
+        }
+        final String host = details.activeAddress.address.trim();
+        if (host.isEmpty()) {
+            return;
+        }
+        final String uuid = details.uuid;
+        long now = SystemClock.elapsedRealtime();
+        Long prev = sPrivacyProbeTimestamps.get(uuid);
+        if (prev != null && (now - prev) < PRIVACY_PROBE_COOLDOWN_MS) {
+            return;
+        }
+        sPrivacyProbeTimestamps.put(uuid, now);
+        final Context appContext = context.getApplicationContext();
+        PRIVACY_PROBE_EXECUTOR.execute(new Runnable() {
+            @Override
+            public void run() {
+                int port = getPrivacyPort(appContext, uuid);
+                PrivacyApiResult res = requestHostPrivacy(host, port, "status", 0, 0);
+                boolean supported = res.ok && (res.vddAvailable || res.privacyActive);
+                boolean oldSupported = isPrivacySupported(appContext, uuid);
+                setPrivacySupported(appContext, uuid, supported);
+                if (supported != oldSupported && onDetectedChanged != null) {
+                    new Handler(Looper.getMainLooper()).post(onDetectedChanged);
+                }
+            }
+        });
     }
 
     public static int getPrivacyPort(Context context, String uuid) {
@@ -1457,9 +1519,10 @@ public final class BridgeUiPrefs {
         try {
             URL url = new URL(urlStr.toString());
             conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("status".equals(action) ? "GET" : "POST");
-            conn.setConnectTimeout(2500);
-            conn.setReadTimeout(4000);
+            boolean isStatus = "status".equals(action);
+            conn.setRequestMethod(isStatus ? "GET" : "POST");
+            conn.setConnectTimeout(isStatus ? 1000 : 2500);
+            conn.setReadTimeout(isStatus ? 1200 : 4000);
             conn.setUseCaches(false);
             conn.setRequestProperty("Connection", "close");
 

@@ -35,6 +35,7 @@ While official Moonlight Android delivers low-latency game streaming, using Andr
 | **4. Modernized Dark UI & Quick Controls** | Refreshes `PcView`, `AppView`, and `Game` with translucent dark widescreen cards, custom dark dialog styling, per-PC cover modes (default icon / custom image / auto-captured live stream preview), custom wallpaper & dimness control, UUID-keyed local PC display aliases, per-PC custom quick-launch shortcuts (`Win+R`), and a fixed top-right trigger opening a non-modal translucent right sidebar (leaves the desktop area interactive for clicking/selecting before pasting or triggering shortcuts, collapsed explicitly via the Collapse button). |
 | **5. In-App Updater (`AppUpdateManager`)** | Built-in GitHub Releases update checker that automatically probes direct and mirror routes concurrently in the background to pick the fastest available path, with cancel support and SHA-256 verification prior to launching the system package installer. |
 | **6. Coexistence & Isolation** | Uses package ID `com.limelight.bridge` and a dedicated `FileProvider` authority (`update.com.limelight.bridge`), allowing seamless side-by-side installation with official Moonlight. |
+| **7. Optional Privacy Companion Support** | Silently probes `/api/privacy/status` on port `47995` when connecting to paired hosts. **Privacy UI stays hidden on standard Sunshine / GameStream hosts with zero errors**, and appears automatically only when a compatible host companion service is detected. |
 
 ### Installation & Usage
 
@@ -71,6 +72,7 @@ While official Moonlight Android delivers low-latency game streaming, using Andr
 | **4. 深色现代界面重构与快捷功能** | 重构主机列表（`PcView`）与应用列表（`AppView`）为宽屏深色半透明卡片与深色弹窗主题，支持**默认图标 / 自定义封面 / 串流屏幕实时缩略图**三种卡片展示模式、自定义背景图片与遮罩调节、仅本地生效的设备备注名（基于主机 UUID 存储）、应用列表内置的**自定义程序快捷启动**（点击确认后进入桌面并自动通过 `Win+R` 运行指定命令或终端），以及串流画面右上角固定入口展开的**半透明磨砂悬浮侧边栏**（不挤占画面、不拦截左侧桌面点选操作，展开状态可先点击电脑窗口再点粘贴/快捷键，通过顶部「收起」按钮关闭）。 |
 | **5. 应用内版本更新检查 (`AppUpdateManager`)** | 内置基于 GitHub Releases 的更新检查模块，后台自动对 GitHub 直连与加速线路并发测速择优（无需手动配置参数），支持中途取消下载与 SHA-256 完整性校验，一键拉起系统安装器覆盖升级。 |
 | **6. 独立包名共存** | 采用独立包名 `com.limelight.bridge` 及独立安装权限配置，可与官方原版 Moonlight 同时安装使用。 |
+| **7. 可选防窥伴侣协议支持** | 仅在后台静默探测宿主机 `47995` 端口是否提供兼容的 `/api/privacy/*` 接口：**普通 Sunshine / GameStream 用户默认完全隐藏相关入口、零弹窗零报错**；仅在检测到兼容伴侣服务且虚拟屏就绪时自动显示防窥开关。 |
 
 ### 安装与使用指南
 

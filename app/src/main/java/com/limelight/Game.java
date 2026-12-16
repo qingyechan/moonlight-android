@@ -251,6 +251,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private TextView quickPrivacyBtn;
     private String streamHost;
     private boolean quickToolbarExpanded = false;
+    private volatile boolean hostPrivacySupported = false;
     private volatile boolean hostPrivacyActive = false;
     private volatile boolean privacyEnabledByClient = false;
     private volatile boolean hostPrivacyBusy = false;
@@ -2785,6 +2786,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         if (quickPrivacyBtn != null) {
+            hostPrivacySupported = com.limelight.utils.BridgeUiPrefs.isPrivacySupported(this, pcUuid);
             updateQuickPrivacyButtonUi();
             quickPrivacyBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -2994,8 +2996,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (quickPrivacyBtn == null) {
             return;
         }
-        quickPrivacyBtn.setText(hostPrivacyActive ? R.string.quick_privacy_on : R.string.quick_privacy_off);
-        styleSidebarToggleChip(quickPrivacyBtn, hostPrivacyActive);
+        quickPrivacyBtn.setVisibility(hostPrivacySupported ? View.VISIBLE : View.GONE);
+        if (hostPrivacySupported) {
+            quickPrivacyBtn.setText(hostPrivacyActive ? R.string.quick_privacy_on : R.string.quick_privacy_off);
+            styleSidebarToggleChip(quickPrivacyBtn, hostPrivacyActive);
+        }
     }
 
     private void syncOrAutoEnablePrivacyOnStart() {
@@ -3024,7 +3029,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void onQuickPrivacyClicked() {
-        if (!isStreamConnected() || hostPrivacyBusy) {
+        if (!isStreamConnected() || hostPrivacyBusy || !hostPrivacySupported) {
             return;
         }
         final String action = hostPrivacyActive ? "disable" : "enable";
@@ -3043,8 +3048,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private void performPrivacyRequestSync(final String action, final boolean silent) {
         final int port = com.limelight.utils.BridgeUiPrefs.getPrivacyPort(this, pcUuid);
-        final int reqW = prefConfig != null ? prefConfig.width : 2560;
-        final int reqH = prefConfig != null ? prefConfig.height : 1600;
+        final int reqW = prefConfig != null ? prefConfig.width : 1920;
+        final int reqH = prefConfig != null ? prefConfig.height : 1080;
         final com.limelight.utils.BridgeUiPrefs.PrivacyApiResult res =
                 com.limelight.utils.BridgeUiPrefs.requestHostPrivacy(
                         streamHost, port, action, reqW, reqH);
@@ -3056,7 +3061,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     return;
                 }
                 if (!res.ok) {
-                    if (!silent) {
+                    if (silent || "status".equals(action)) {
+                        hostPrivacySupported = false;
+                        hostPrivacyActive = false;
+                        privacyEnabledByClient = false;
+                        com.limelight.utils.BridgeUiPrefs.setPrivacySupported(Game.this, pcUuid, false);
+                        updateQuickPrivacyButtonUi();
+                    } else {
                         String detail = (res.error != null && !res.error.isEmpty()) ? res.error : "timeout";
                         Toast.makeText(Game.this,
                                 getString(R.string.quick_privacy_connect_fail_toast, detail),
@@ -3064,6 +3075,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     }
                     return;
                 }
+                boolean supported = res.vddAvailable || res.privacyActive;
+                hostPrivacySupported = supported;
+                com.limelight.utils.BridgeUiPrefs.setPrivacySupported(Game.this, pcUuid, supported);
                 hostPrivacyActive = res.privacyActive;
                 if ("enable".equals(action) && res.privacyActive) {
                     privacyEnabledByClient = true;

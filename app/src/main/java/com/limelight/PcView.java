@@ -348,6 +348,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         // Add a launcher shortcut for this PC (off the main thread to prevent ANRs)
                         if (details.pairState == PairState.PAIRED) {
                             shortcutHelper.createAppViewShortcutForOnlineHost(details);
+                            if (details.state == ComputerDetails.State.ONLINE) {
+                                BridgeUiPrefs.probePrivacySupportAsync(PcView.this, details, null);
+                            }
                         }
                     }
                 }
@@ -597,7 +600,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         actions.add(new PcMenuAction(TEST_NETWORK_ID, getResources().getString(R.string.pcview_menu_test_network)));
         actions.add(new PcMenuAction(RENAME_PC_ID, getResources().getString(R.string.pcview_menu_rename_pc)));
         actions.add(new PcMenuAction(COVER_PC_ID, getResources().getString(R.string.pcview_menu_cover_mode)));
-        actions.add(new PcMenuAction(PRIVACY_CONFIG_ID, getResources().getString(R.string.pcview_menu_privacy)));
+        if (BridgeUiPrefs.isPrivacySupported(this, computer.details.uuid)
+                || BridgeUiPrefs.isAutoPrivacyOnStream(this, computer.details.uuid)) {
+            actions.add(new PcMenuAction(PRIVACY_CONFIG_ID, getResources().getString(R.string.pcview_menu_privacy)));
+        }
         actions.add(new PcMenuAction(DELETE_ID, getResources().getString(R.string.pcview_menu_delete_pc)));
         if (computer.details.pairState != PairState.PAIRED) {
             actions.add(new PcMenuAction(IGNORE_PC_ID, getResources().getString(R.string.pcview_menu_ignore_pc)));

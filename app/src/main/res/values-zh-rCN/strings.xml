@@ -424,5 +424,5 @@
     <string name="quick_privacy_on">防窥黑屏中（点击恢复亮屏）</string>
     <string name="quick_privacy_on_toast">已开启防窥黑屏：电脑物理屏已熄灭</string>
     <string name="quick_privacy_off_toast">已关闭防窥：电脑物理屏已恢复亮屏</string>
-    <string name="quick_privacy_connect_fail_toast">无法连接电脑防窥服务（%1$s），请确认电脑端已开启「远程串流.exe」</string>
+    <string name="quick_privacy_connect_fail_toast">无法连接宿主机防窥服务（%1$s），请确认电脑端防窥伴侣服务已运行</string>
 </resources>

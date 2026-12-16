@@ -442,7 +442,7 @@
     <string name="privacy_auto_disabled_toast">Switched to manual privacy toggle</string>
     <string name="quick_privacy_off">Privacy Screen (Host Monitor On)</string>
     <string name="quick_privacy_on">Privacy Active · Tap to Restore Monitor</string>
-    <string name="quick_privacy_on_toast">Privacy enabled: host laptop monitor is now off</string>
+    <string name="quick_privacy_on_toast">Privacy enabled: host monitor is now off</string>
     <string name="quick_privacy_off_toast">Privacy disabled: host monitor restored</string>
-    <string name="quick_privacy_connect_fail_toast">Cannot reach host privacy service (%1$s); ensure host launcher is running</string>
+    <string name="quick_privacy_connect_fail_toast">Cannot reach host privacy service (%1$s); ensure the host privacy companion service is running</string>
 </resources>

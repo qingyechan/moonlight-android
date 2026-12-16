@@ -173,7 +173,8 @@
                     android:text="@string/quick_privacy_off"
                     android:textColor="#E2E8F0"
                     android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/quickHudBtn"
