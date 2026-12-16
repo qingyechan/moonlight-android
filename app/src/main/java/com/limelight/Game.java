@@ -48,6 +48,7 @@ import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
@@ -247,7 +248,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private View quickToolbarTrigger;
     private View quickSidebarPanel;
     private TextView quickHudBtn;
+    private TextView quickPrivacyBtn;
+    private String streamHost;
     private boolean quickToolbarExpanded = false;
+    private volatile boolean hostPrivacyActive = false;
+    private volatile boolean privacyEnabledByClient = false;
+    private volatile boolean hostPrivacyBusy = false;
 
     private MediaCodecDecoderRenderer decoderRenderer;
     private boolean reportedCrash;
@@ -417,10 +423,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         appName = Game.this.getIntent().getStringExtra(EXTRA_APP_NAME);
         pcName = Game.this.getIntent().getStringExtra(EXTRA_PC_NAME);
+        pcUuid = Game.this.getIntent().getStringExtra(EXTRA_PC_UUID);
         pendingAutoLaunchCmd = Game.this.getIntent().getStringExtra(EXTRA_AUTO_LAUNCH_CMD);
         pendingAutoLaunchLabel = Game.this.getIntent().getStringExtra(EXTRA_AUTO_LAUNCH_LABEL);
 
         String host = Game.this.getIntent().getStringExtra(EXTRA_HOST);
+        this.streamHost = host;
         int port = Game.this.getIntent().getIntExtra(EXTRA_PORT, NvHTTP.DEFAULT_HTTP_PORT);
         int httpsPort = Game.this.getIntent().getIntExtra(EXTRA_HTTPS_PORT, 0); // 0 is treated as unknown
         int appId = Game.this.getIntent().getIntExtra(EXTRA_APP_ID, StreamConfiguration.INVALID_APP_ID);
@@ -2414,6 +2422,23 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             connecting = connected = false;
             updatePipAutoEnter();
 
+            if (privacyEnabledByClient || hostPrivacyActive) {
+                privacyEnabledByClient = false;
+                hostPrivacyActive = false;
+                final String targetHost = streamHost;
+                final String targetToken = com.limelight.utils.BridgeUiPrefs.getPrivacyToken(this, pcUuid);
+                final int targetPort = com.limelight.utils.BridgeUiPrefs.getPrivacyPort(this, pcUuid);
+                if (targetHost != null && !targetHost.isEmpty() && targetToken != null && !targetToken.isEmpty()) {
+                    new Thread(new Runnable() {
+                        @Override
+                        public void run() {
+                            com.limelight.utils.BridgeUiPrefs.requestHostPrivacy(
+                                    targetHost, targetPort, targetToken, "disable", 0, 0);
+                        }
+                    }, "BridgePrivacyRevert").start();
+                }
+            }
+
             controllerHandler.stop();
 
             // Update GameManager state to indicate we're no longer in game
@@ -2635,6 +2660,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
 
                 scheduleAutoLaunchCommandIfNeeded();
+                syncOrAutoEnablePrivacyOnStart();
             }
         });
 
@@ -2724,6 +2750,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         quickToolbarTrigger = findViewById(R.id.quickToolbarTrigger);
         quickSidebarPanel = findViewById(R.id.quickSidebarPanel);
         quickHudBtn = findViewById(R.id.quickHudBtn);
+        quickPrivacyBtn = findViewById(R.id.quickPrivacyBtn);
         if (quickToolbarTrigger == null || quickSidebarPanel == null) {
             return;
         }
@@ -2754,6 +2781,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 @Override
                 public void onClick(View v) {
                     sendClipboardTextToHost();
+                }
+            });
+        }
+
+        if (quickPrivacyBtn != null) {
+            updateQuickPrivacyButtonUi();
+            quickPrivacyBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    onQuickPrivacyClicked();
                 }
             });
         }
@@ -2931,23 +2968,194 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 Toast.LENGTH_SHORT).show();
     }
 
-    private void updateQuickHudButtonUi() {
-        if (quickHudBtn == null) {
+    private void styleSidebarToggleChip(TextView btn, boolean active) {
+        if (btn == null) {
             return;
         }
-        boolean active = prefConfig != null && prefConfig.enablePerfOverlay;
         if (active) {
             com.limelight.utils.BridgeUiPrefs.ThemePalette palette =
                     com.limelight.utils.BridgeUiPrefs.getThemePalette(this);
             int accent = palette.accentColor;
             int fill = Color.argb(0x4D, Color.red(accent), Color.green(accent), Color.blue(accent));
             int stroke = Color.argb(0x99, Color.red(accent), Color.green(accent), Color.blue(accent));
-            quickHudBtn.setBackground(com.limelight.utils.BridgeUiPrefs.buildRoundedShape(this, fill, stroke, 1f, 10f));
-            quickHudBtn.setTextColor(accent);
+            btn.setBackground(com.limelight.utils.BridgeUiPrefs.buildRoundedShape(this, fill, stroke, 1f, 10f));
+            btn.setTextColor(accent);
         } else {
-            quickHudBtn.setBackgroundResource(R.drawable.bg_quick_chip);
-            quickHudBtn.setTextColor(Color.parseColor("#E2E8F0"));
+            btn.setBackgroundResource(R.drawable.bg_quick_chip);
+            btn.setTextColor(Color.parseColor("#E2E8F0"));
         }
+    }
+
+    private void updateQuickHudButtonUi() {
+        boolean active = prefConfig != null && prefConfig.enablePerfOverlay;
+        styleSidebarToggleChip(quickHudBtn, active);
+    }
+
+    private void updateQuickPrivacyButtonUi() {
+        if (quickPrivacyBtn == null) {
+            return;
+        }
+        quickPrivacyBtn.setText(hostPrivacyActive ? R.string.quick_privacy_on : R.string.quick_privacy_off);
+        styleSidebarToggleChip(quickPrivacyBtn, hostPrivacyActive);
+    }
+
+    private void syncOrAutoEnablePrivacyOnStart() {
+        final String token = com.limelight.utils.BridgeUiPrefs.getPrivacyToken(this, pcUuid);
+        if (token == null || token.isEmpty() || streamHost == null || streamHost.isEmpty()) {
+            return;
+        }
+        final boolean autoEnable = com.limelight.utils.BridgeUiPrefs.isAutoPrivacyOnStream(this, pcUuid);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (autoEnable) {
+                        Thread.sleep(700);
+                        if (!connected || isFinishing()) {
+                            return;
+                        }
+                        performPrivacyRequestSync("enable", true);
+                    } else {
+                        performPrivacyRequestSync("status", true);
+                    }
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }, "BridgePrivacyInit").start();
+    }
+
+    private void onQuickPrivacyClicked() {
+        if (!isStreamConnected() || hostPrivacyBusy) {
+            return;
+        }
+        String token = com.limelight.utils.BridgeUiPrefs.getPrivacyToken(this, pcUuid);
+        if (token == null || token.isEmpty()) {
+            showQuickPrivacyTokenPromptDialog(true);
+            return;
+        }
+        final String action = hostPrivacyActive ? "disable" : "enable";
+        hostPrivacyBusy = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    performPrivacyRequestSync(action, false);
+                } finally {
+                    hostPrivacyBusy = false;
+                }
+            }
+        }, "BridgePrivacyToggle").start();
+    }
+
+    private void performPrivacyRequestSync(final String action, final boolean silent) {
+        final String token = com.limelight.utils.BridgeUiPrefs.getPrivacyToken(this, pcUuid);
+        final int port = com.limelight.utils.BridgeUiPrefs.getPrivacyPort(this, pcUuid);
+        final int reqW = prefConfig != null ? prefConfig.width : 2560;
+        final int reqH = prefConfig != null ? prefConfig.height : 1600;
+        final com.limelight.utils.BridgeUiPrefs.PrivacyApiResult res =
+                com.limelight.utils.BridgeUiPrefs.requestHostPrivacy(
+                        streamHost, port, token, action, reqW, reqH);
+
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing()) {
+                    return;
+                }
+                if (res.unauthorized) {
+                    if (!silent) {
+                        Toast.makeText(Game.this, R.string.quick_privacy_auth_fail_toast, Toast.LENGTH_SHORT).show();
+                        showQuickPrivacyTokenPromptDialog("enable".equals(action));
+                    }
+                    return;
+                }
+                if (!res.ok) {
+                    if (!silent) {
+                        String detail = (res.error != null && !res.error.isEmpty()) ? res.error : "timeout";
+                        Toast.makeText(Game.this,
+                                getString(R.string.quick_privacy_connect_fail_toast, detail),
+                                Toast.LENGTH_LONG).show();
+                    }
+                    return;
+                }
+                hostPrivacyActive = res.privacyActive;
+                if ("enable".equals(action) && res.privacyActive) {
+                    privacyEnabledByClient = true;
+                } else if ("disable".equals(action) && !res.privacyActive) {
+                    privacyEnabledByClient = false;
+                }
+                updateQuickPrivacyButtonUi();
+                if (!silent && !"status".equals(action)) {
+                    Toast.makeText(Game.this,
+                            res.privacyActive ? R.string.quick_privacy_on_toast : R.string.quick_privacy_off_toast,
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+    }
+
+    private void showQuickPrivacyTokenPromptDialog(final boolean enableAfterSave) {
+        if (isFinishing()) {
+            return;
+        }
+        suppressPipRefCount++;
+        updatePipAutoEnter();
+
+        final float density = getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = Math.round(18 * density);
+        box.setPadding(pad, Math.round(8 * density), pad, 0);
+
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setHint(R.string.privacy_token_hint);
+        input.setText(com.limelight.utils.BridgeUiPrefs.getPrivacyToken(this, pcUuid));
+        input.setSelection(input.getText().length());
+        box.addView(input);
+
+        final android.widget.CheckBox autoBox = new android.widget.CheckBox(this);
+        autoBox.setText(R.string.privacy_auto_checkbox);
+        autoBox.setTextColor(0xFFE2E8F0);
+        autoBox.setChecked(com.limelight.utils.BridgeUiPrefs.isAutoPrivacyOnStream(this, pcUuid));
+        box.addView(autoBox);
+
+        android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.quick_privacy_prompt_title)
+                .setMessage(R.string.quick_privacy_prompt_msg)
+                .setView(box)
+                .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String tok = input.getText().toString().trim();
+                        com.limelight.utils.BridgeUiPrefs.setPrivacyToken(Game.this, pcUuid, tok);
+                        com.limelight.utils.BridgeUiPrefs.setAutoPrivacyOnStream(Game.this, pcUuid, autoBox.isChecked());
+                        if (!tok.isEmpty() && !hostPrivacyBusy) {
+                            hostPrivacyBusy = true;
+                            new Thread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    try {
+                                        performPrivacyRequestSync(enableAfterSave ? "enable" : "status", false);
+                                    } finally {
+                                        hostPrivacyBusy = false;
+                                    }
+                                }
+                            }, "BridgePrivacyToggle").start();
+                        }
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface dialog) {
+                suppressPipRefCount = Math.max(0, suppressPipRefCount - 1);
+                updatePipAutoEnter();
+            }
+        });
+        dlg.show();
     }
 
     private void sendClipboardTextToHost() {

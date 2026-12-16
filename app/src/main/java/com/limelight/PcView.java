@@ -137,6 +137,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private final static int RENAME_PC_ID = 12;
     private final static int IGNORE_PC_ID = 13;
     private final static int COVER_PC_ID = 14;
+    private final static int PRIVACY_CONFIG_ID = 15;
     private final static int REQUEST_PICK_WALLPAPER = 1001;
     private final static int REQUEST_PICK_PC_COVER = 1002;
 
@@ -596,6 +597,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         actions.add(new PcMenuAction(TEST_NETWORK_ID, getResources().getString(R.string.pcview_menu_test_network)));
         actions.add(new PcMenuAction(RENAME_PC_ID, getResources().getString(R.string.pcview_menu_rename_pc)));
         actions.add(new PcMenuAction(COVER_PC_ID, getResources().getString(R.string.pcview_menu_cover_mode)));
+        actions.add(new PcMenuAction(PRIVACY_CONFIG_ID, getResources().getString(R.string.pcview_menu_privacy)));
         actions.add(new PcMenuAction(DELETE_ID, getResources().getString(R.string.pcview_menu_delete_pc)));
         if (computer.details.pairState != PairState.PAIRED) {
             actions.add(new PcMenuAction(IGNORE_PC_ID, getResources().getString(R.string.pcview_menu_ignore_pc)));
@@ -1095,6 +1097,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         pendingCoverUuid = uuid;
                     }
                 });
+                return true;
+
+            case PRIVACY_CONFIG_ID:
+                BridgeUiPrefs.showPrivacyConfigDialog(PcView.this, computer.details, null);
                 return true;
 
             default:

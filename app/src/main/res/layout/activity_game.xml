@@ -162,6 +162,20 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/quickPrivacyBtn"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/bg_quick_chip"
+                    android:focusable="false"
+                    android:focusableInTouchMode="false"
+                    android:gravity="center"
+                    android:text="@string/quick_privacy_off"
+                    android:textColor="#E2E8F0"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
                     android:id="@+id/quickHudBtn"
                     android:layout_width="match_parent"
                     android:layout_height="36dp"

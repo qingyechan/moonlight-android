@@ -27,6 +27,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -39,9 +40,14 @@ import android.widget.Toast;
 import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -63,6 +69,8 @@ public final class BridgeUiPrefs {
     private static final String PREF_IGNORED_PCS = "bridge_ignored_pcs";
     private static final String PREF_COVER_MODES = "bridge_pc_cover_modes";
     private static final String PREF_SHORTCUTS = "bridge_pc_shortcuts";
+    private static final String PREF_PRIVACY = "bridge_privacy_prefs";
+    public static final int DEFAULT_PRIVACY_PORT = 47995;
     private static final String KEY_IGNORED_UUIDS = "ignored_uuids";
     private static final String KEY_SCRIM_ALPHA = "wallpaper_scrim_alpha";
     private static final String KEY_UI_STYLE = "ui_style_mode";
@@ -1347,6 +1355,204 @@ public final class BridgeUiPrefs {
 
     public interface CoverPickRequester {
         void onRequestPickCover(String uuid);
+    }
+
+    // ---- Host Privacy Screen Companion Client (Port 47995) ----
+
+    public static final class PrivacyApiResult {
+        public final boolean ok;
+        public final boolean unauthorized;
+        public final boolean privacyActive;
+        public final boolean vddAvailable;
+        public final String error;
+
+        PrivacyApiResult(boolean ok, boolean unauthorized, boolean privacyActive, boolean vddAvailable, String error) {
+            this.ok = ok;
+            this.unauthorized = unauthorized;
+            this.privacyActive = privacyActive;
+            this.vddAvailable = vddAvailable;
+            this.error = error;
+        }
+    }
+
+    public static String getPrivacyToken(Context context, String uuid) {
+        if (context == null) {
+            return "";
+        }
+        String key = "tok_" + safeFileKey(uuid);
+        String val = context.getSharedPreferences(PREF_PRIVACY, Context.MODE_PRIVATE).getString(key, "");
+        return val != null ? val.trim() : "";
+    }
+
+    public static void setPrivacyToken(Context context, String uuid, String token) {
+        if (context == null) {
+            return;
+        }
+        String key = "tok_" + safeFileKey(uuid);
+        String clean = token != null ? token.trim() : "";
+        SharedPreferences.Editor ed = context.getSharedPreferences(PREF_PRIVACY, Context.MODE_PRIVATE).edit();
+        if (clean.isEmpty()) {
+            ed.remove(key);
+        } else {
+            ed.putString(key, clean);
+        }
+        ed.apply();
+    }
+
+    public static int getPrivacyPort(Context context, String uuid) {
+        if (context == null) {
+            return DEFAULT_PRIVACY_PORT;
+        }
+        return context.getSharedPreferences(PREF_PRIVACY, Context.MODE_PRIVATE)
+                .getInt("port_" + safeFileKey(uuid), DEFAULT_PRIVACY_PORT);
+    }
+
+    public static boolean isAutoPrivacyOnStream(Context context, String uuid) {
+        if (context == null) {
+            return false;
+        }
+        return context.getSharedPreferences(PREF_PRIVACY, Context.MODE_PRIVATE)
+                .getBoolean("auto_" + safeFileKey(uuid), false);
+    }
+
+    public static void setAutoPrivacyOnStream(Context context, String uuid, boolean enabled) {
+        if (context == null) {
+            return;
+        }
+        context.getSharedPreferences(PREF_PRIVACY, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("auto_" + safeFileKey(uuid), enabled)
+                .apply();
+    }
+
+    public static void showPrivacyConfigDialog(
+            final Activity activity,
+            final ComputerDetails details,
+            final Runnable onSaved) {
+        if (activity == null || details == null || activity.isFinishing()) {
+            return;
+        }
+        final float density = activity.getResources().getDisplayMetrics().density;
+        LinearLayout container = new LinearLayout(activity);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int padH = Math.round(20 * density);
+        int padT = Math.round(10 * density);
+        container.setPadding(padH, padT, padH, Math.round(4 * density));
+
+        TextView hint = new TextView(activity);
+        hint.setText(R.string.privacy_config_hint);
+        hint.setTextColor(0xFF94A3B8);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        container.addView(hint);
+
+        final EditText tokenInput = new EditText(activity);
+        tokenInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        tokenInput.setHint(R.string.privacy_token_hint);
+        tokenInput.setText(getPrivacyToken(activity, details.uuid));
+        tokenInput.setSelection(tokenInput.getText().length());
+        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        etLp.topMargin = Math.round(8 * density);
+        tokenInput.setLayoutParams(etLp);
+        container.addView(tokenInput);
+
+        final CheckBox autoBox = new CheckBox(activity);
+        autoBox.setText(R.string.privacy_auto_checkbox);
+        autoBox.setTextColor(0xFFE2E8F0);
+        autoBox.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        autoBox.setChecked(isAutoPrivacyOnStream(activity, details.uuid));
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbLp.topMargin = Math.round(10 * density);
+        autoBox.setLayoutParams(cbLp);
+        container.addView(autoBox);
+
+        String displayName = getDisplayName(activity, details);
+        new AlertDialog.Builder(activity)
+                .setTitle(activity.getString(R.string.privacy_config_title, displayName))
+                .setView(container)
+                .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String tok = tokenInput.getText().toString().trim();
+                        setPrivacyToken(activity, details.uuid, tok);
+                        setAutoPrivacyOnStream(activity, details.uuid, autoBox.isChecked());
+                        Toast.makeText(
+                                activity,
+                                tok.isEmpty() ? R.string.privacy_cleared_toast : R.string.privacy_saved_toast,
+                                Toast.LENGTH_SHORT).show();
+                        if (onSaved != null) {
+                            onSaved.run();
+                        }
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    public static PrivacyApiResult requestHostPrivacy(
+            String host,
+            int port,
+            String token,
+            String action,
+            int width,
+            int height) {
+        if (host == null || host.trim().isEmpty()) {
+            return new PrivacyApiResult(false, false, false, false, "Missing host");
+        }
+        if (token == null || token.trim().isEmpty()) {
+            return new PrivacyApiResult(false, true, false, false, "Missing token");
+        }
+        String cleanHost = host.trim();
+        if (cleanHost.contains(":") && !cleanHost.startsWith("[")) {
+            cleanHost = "[" + cleanHost + "]";
+        }
+        StringBuilder urlStr = new StringBuilder();
+        urlStr.append("http://").append(cleanHost).append(":").append(port > 0 ? port : DEFAULT_PRIVACY_PORT)
+                .append("/api/privacy/").append(action);
+        if ("enable".equals(action) && width > 0 && height > 0) {
+            urlStr.append("?w=").append(width).append("&h=").append(height);
+        }
+
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlStr.toString());
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("status".equals(action) ? "GET" : "POST");
+            conn.setConnectTimeout(2500);
+            conn.setReadTimeout(4000);
+            conn.setUseCaches(false);
+            conn.setRequestProperty("X-Bridge-Token", token.trim());
+            conn.setRequestProperty("Connection", "close");
+
+            int code = conn.getResponseCode();
+            if (code == 401) {
+                return new PrivacyApiResult(false, true, false, false, "HTTP 401");
+            }
+            InputStream stream = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+            StringBuilder body = new StringBuilder();
+            if (stream != null) {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        body.append(line);
+                    }
+                }
+            }
+            JSONObject json = new JSONObject(body.toString());
+            boolean ok = json.optBoolean("ok", code >= 200 && code < 300);
+            boolean privacy = json.optBoolean("privacy", false);
+            boolean vddAvail = json.optBoolean("vddAvailable", false);
+            String err = json.optString("error", "");
+            return new PrivacyApiResult(ok, false, privacy, vddAvail, err);
+        } catch (Exception e) {
+            return new PrivacyApiResult(false, false, false, false,
+                    e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
     }
 
     public static final class CustomShortcut {
