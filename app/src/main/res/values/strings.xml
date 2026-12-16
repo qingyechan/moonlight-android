@@ -435,18 +435,14 @@
     <string name="loading_cyber_badge">STREAM LINK INITIALIZING</string>
     <string name="loading_cancel_btn">Cancel</string>
     <string name="pcview_menu_privacy">Privacy Screen Settings</string>
-    <string name="privacy_config_title">Privacy Screen Settings (%1$s)</string>
-    <string name="privacy_config_hint">Enter the 6-digit Privacy Token shown in the Windows host launcher (RemoteControl):</string>
-    <string name="privacy_token_hint">e.g. 886187</string>
-    <string name="privacy_auto_checkbox">Automatically turn off PC monitor when connecting</string>
-    <string name="privacy_saved_toast">Privacy screen settings saved</string>
-    <string name="privacy_cleared_toast">Privacy token cleared</string>
+    <string name="privacy_config_title">Privacy Screen (%1$s)</string>
+    <string name="privacy_mode_manual">Manual Toggle (Control from stream sidebar)</string>
+    <string name="privacy_mode_auto">Auto Blackout PC Monitor on Connect</string>
+    <string name="privacy_auto_enabled_toast">Auto privacy enabled for this PC</string>
+    <string name="privacy_auto_disabled_toast">Switched to manual privacy toggle</string>
     <string name="quick_privacy_off">Privacy Screen (Host Monitor On)</string>
     <string name="quick_privacy_on">Privacy Active · Tap to Restore Monitor</string>
     <string name="quick_privacy_on_toast">Privacy enabled: host laptop monitor is now off</string>
     <string name="quick_privacy_off_toast">Privacy disabled: host monitor restored</string>
-    <string name="quick_privacy_auth_fail_toast">Invalid privacy token — please check host launcher</string>
     <string name="quick_privacy_connect_fail_toast">Cannot reach host privacy service (%1$s); ensure host launcher is running</string>
-    <string name="quick_privacy_prompt_title">Enter Host Privacy Token</string>
-    <string name="quick_privacy_prompt_msg">Enter the token shown next to Privacy Screen in the Windows host launcher (saved for this PC):</string>
 </resources>

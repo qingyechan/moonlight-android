@@ -415,18 +415,14 @@
     <string name="loading_cyber_badge">STREAM LINK INITIALIZING</string>
     <string name="loading_cancel_btn">取消连接</string>
     <string name="pcview_menu_privacy">防窥模式设置</string>
-    <string name="privacy_config_title">防窥黑屏设置（%1$s）</string>
-    <string name="privacy_config_hint">填写电脑端「远程串流.exe」上显示的 6 位防窥口令：</string>
-    <string name="privacy_token_hint">例如：886187</string>
-    <string name="privacy_auto_checkbox">连入此电脑桌面时自动开启防窥黑屏</string>
-    <string name="privacy_saved_toast">防窥设置已保存</string>
-    <string name="privacy_cleared_toast">已清除防窥口令</string>
+    <string name="privacy_config_title">防窥模式（%1$s）</string>
+    <string name="privacy_mode_manual">手动切换（默认，在串流侧边栏一键黑屏/亮屏）</string>
+    <string name="privacy_mode_auto">连入此电脑桌面时自动开启防窥黑屏</string>
+    <string name="privacy_auto_enabled_toast">已开启：连入桌面后自动防窥黑屏</string>
+    <string name="privacy_auto_disabled_toast">已设为手动在侧边栏开关防窥</string>
     <string name="quick_privacy_off">防窥黑屏（当前：同步亮屏）</string>
     <string name="quick_privacy_on">防窥黑屏中（点击恢复亮屏）</string>
     <string name="quick_privacy_on_toast">已开启防窥黑屏：电脑物理屏已熄灭</string>
     <string name="quick_privacy_off_toast">已关闭防窥：电脑物理屏已恢复亮屏</string>
-    <string name="quick_privacy_auth_fail_toast">防窥口令错误，请对照电脑端「远程串流.exe」重新填写</string>
-    <string name="quick_privacy_connect_fail_toast">无法连接电脑防窥服务（%1$s），请确认电脑端已开启「远程串流.exe」并放行 47995 端口</string>
-    <string name="quick_privacy_prompt_title">输入电脑防窥口令</string>
-    <string name="quick_privacy_prompt_msg">请输入电脑「远程串流.exe」上显示的 6 位防窥口令（仅首次需要，之后自动记住）：</string>
+    <string name="quick_privacy_connect_fail_toast">无法连接电脑防窥服务（%1$s），请确认电脑端已开启「远程串流.exe」</string>
 </resources>

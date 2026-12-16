@@ -2426,14 +2426,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 privacyEnabledByClient = false;
                 hostPrivacyActive = false;
                 final String targetHost = streamHost;
-                final String targetToken = com.limelight.utils.BridgeUiPrefs.getPrivacyToken(this, pcUuid);
                 final int targetPort = com.limelight.utils.BridgeUiPrefs.getPrivacyPort(this, pcUuid);
-                if (targetHost != null && !targetHost.isEmpty() && targetToken != null && !targetToken.isEmpty()) {
+                if (targetHost != null && !targetHost.isEmpty()) {
                     new Thread(new Runnable() {
                         @Override
                         public void run() {
                             com.limelight.utils.BridgeUiPrefs.requestHostPrivacy(
-                                    targetHost, targetPort, targetToken, "disable", 0, 0);
+                                    targetHost, targetPort, "disable", 0, 0);
                         }
                     }, "BridgePrivacyRevert").start();
                 }
@@ -3000,8 +2999,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void syncOrAutoEnablePrivacyOnStart() {
-        final String token = com.limelight.utils.BridgeUiPrefs.getPrivacyToken(this, pcUuid);
-        if (token == null || token.isEmpty() || streamHost == null || streamHost.isEmpty()) {
+        if (streamHost == null || streamHost.isEmpty()) {
             return;
         }
         final boolean autoEnable = com.limelight.utils.BridgeUiPrefs.isAutoPrivacyOnStream(this, pcUuid);
@@ -3029,11 +3027,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (!isStreamConnected() || hostPrivacyBusy) {
             return;
         }
-        String token = com.limelight.utils.BridgeUiPrefs.getPrivacyToken(this, pcUuid);
-        if (token == null || token.isEmpty()) {
-            showQuickPrivacyTokenPromptDialog(true);
-            return;
-        }
         final String action = hostPrivacyActive ? "disable" : "enable";
         hostPrivacyBusy = true;
         new Thread(new Runnable() {
@@ -3049,25 +3042,17 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void performPrivacyRequestSync(final String action, final boolean silent) {
-        final String token = com.limelight.utils.BridgeUiPrefs.getPrivacyToken(this, pcUuid);
         final int port = com.limelight.utils.BridgeUiPrefs.getPrivacyPort(this, pcUuid);
         final int reqW = prefConfig != null ? prefConfig.width : 2560;
         final int reqH = prefConfig != null ? prefConfig.height : 1600;
         final com.limelight.utils.BridgeUiPrefs.PrivacyApiResult res =
                 com.limelight.utils.BridgeUiPrefs.requestHostPrivacy(
-                        streamHost, port, token, action, reqW, reqH);
+                        streamHost, port, action, reqW, reqH);
 
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
                 if (isFinishing()) {
-                    return;
-                }
-                if (res.unauthorized) {
-                    if (!silent) {
-                        Toast.makeText(Game.this, R.string.quick_privacy_auth_fail_toast, Toast.LENGTH_SHORT).show();
-                        showQuickPrivacyTokenPromptDialog("enable".equals(action));
-                    }
                     return;
                 }
                 if (!res.ok) {
@@ -3093,69 +3078,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
             }
         });
-    }
-
-    private void showQuickPrivacyTokenPromptDialog(final boolean enableAfterSave) {
-        if (isFinishing()) {
-            return;
-        }
-        suppressPipRefCount++;
-        updatePipAutoEnter();
-
-        final float density = getResources().getDisplayMetrics().density;
-        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int pad = Math.round(18 * density);
-        box.setPadding(pad, Math.round(8 * density), pad, 0);
-
-        final android.widget.EditText input = new android.widget.EditText(this);
-        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        input.setHint(R.string.privacy_token_hint);
-        input.setText(com.limelight.utils.BridgeUiPrefs.getPrivacyToken(this, pcUuid));
-        input.setSelection(input.getText().length());
-        box.addView(input);
-
-        final android.widget.CheckBox autoBox = new android.widget.CheckBox(this);
-        autoBox.setText(R.string.privacy_auto_checkbox);
-        autoBox.setTextColor(0xFFE2E8F0);
-        autoBox.setChecked(com.limelight.utils.BridgeUiPrefs.isAutoPrivacyOnStream(this, pcUuid));
-        box.addView(autoBox);
-
-        android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.quick_privacy_prompt_title)
-                .setMessage(R.string.quick_privacy_prompt_msg)
-                .setView(box)
-                .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        String tok = input.getText().toString().trim();
-                        com.limelight.utils.BridgeUiPrefs.setPrivacyToken(Game.this, pcUuid, tok);
-                        com.limelight.utils.BridgeUiPrefs.setAutoPrivacyOnStream(Game.this, pcUuid, autoBox.isChecked());
-                        if (!tok.isEmpty() && !hostPrivacyBusy) {
-                            hostPrivacyBusy = true;
-                            new Thread(new Runnable() {
-                                @Override
-                                public void run() {
-                                    try {
-                                        performPrivacyRequestSync(enableAfterSave ? "enable" : "status", false);
-                                    } finally {
-                                        hostPrivacyBusy = false;
-                                    }
-                                }
-                            }, "BridgePrivacyToggle").start();
-                        }
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .create();
-        dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            @Override
-            public void onDismiss(DialogInterface dialog) {
-                suppressPipRefCount = Math.max(0, suppressPipRefCount - 1);
-                updatePipAutoEnter();
-            }
-        });
-        dlg.show();
     }
 
     private void sendClipboardTextToHost() {
